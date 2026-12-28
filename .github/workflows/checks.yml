@@ -35,19 +35,25 @@ jobs:
 
       - run: pip install -r tools/requirements.txt
 
+      # requirements.txt only sets a floor (playwright>=1.40), so a run can
+      # install a newer Playwright that needs a newer Chromium build. Key the
+      # browser cache on the version actually installed, not on the (unchanging)
+      # requirements.txt hash, so a newer Playwright can't reuse a stale cache.
+      - name: Note the installed Playwright version
+        id: pw
+        run: echo "version=$(playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+
       # Cache the browser: the download is most of the run time.
       - id: browser-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ hashFiles('tools/requirements.txt') }}
+          key: playwright-${{ runner.os }}-chromium-${{ steps.pw.outputs.version }}
 
-      - if: steps.browser-cache.outputs.cache-hit != 'true'
-        run: playwright install --with-deps chromium
-
-      # The system libraries are not cached with the browser binary.
-      - if: steps.browser-cache.outputs.cache-hit == 'true'
-        run: playwright install-deps chromium
+      # Always install: it's a no-op when the cached browser already matches, and
+      # it repairs a missing or stale cache instead of failing at launch time.
+      # --with-deps also installs the system libraries, which aren't cached.
+      - run: playwright install --with-deps chromium
 
       - name: Run the checks
         run: |
